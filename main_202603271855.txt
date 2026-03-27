@@ -1,0 +1,290 @@
+---FILE: README.md
+# Simple Task Tracker API
+
+**Description:**
+
+This project provides a simple RESTful API for managing tasks. It includes a backend API built with FastAPI and a basic frontend for creating, reading, updating, and deleting tasks.  It's designed to be a minimal, functional example of a full-stack web service.
+
+**Why it's useful:**
+
+This project demonstrates a basic workflow for building a web API and frontend. It's a good starting point for learning about RESTful APIs, database interaction, and frontend development.  It's simple enough to understand quickly, yet provides a solid foundation for more complex applications.
+
+**Installation:**
+
+1.  **Clone the repository:**
+    ```bash
+    git clone https://github.com/your-username/simple-task-tracker.git
+    cd simple-task-tracker
+    ```
+
+2.  **Set up the environment:**
+    ```bash
+    python -m venv venv
+    source venv/bin/activate  # Linux/macOS
+    # venv\Scripts\activate  # Windows
+    ```
+
+3.  **Install dependencies:**
+    ```bash
+    pip install -r requirements.txt
+    ```
+
+4.  **Set up environment variables:**
+    Create a `.env` file in the root directory with the following content (replace with your actual database URL):
+    ```
+    DATABASE_URL=sqlite:///tasks.db
+    ```
+
+**Running the Application:**
+
+1.  **Run the backend API:**
+    ```bash
+    python app.py
+    ```
+
+2.  **Run the frontend:**
+    ```bash
+    npm start
+    ```
+    This will typically open the frontend in your default web browser.
+
+**API Endpoints:**
+
+*   `GET /tasks`: Retrieves all tasks.
+*   `GET /tasks/{task_id}`: Retrieves a specific task by ID.
+*   `POST /tasks`: Creates a new task.  Request body should be a JSON object with `title` and `description` fields.
+*   `PUT /tasks/{task_id}`: Updates an existing task. Request body should be a JSON object with `title` and/or `description` fields.
+*   `DELETE /tasks/{task_id}`: Deletes a task.
+
+**Example Usage:**
+
+*   **Create a task:**
+    `curl -X POST -H "Content-Type: application/json" -d '{"title": "Grocery Shopping", "description": "Buy milk, eggs, and bread"}' http://localhost:8000/tasks`
+
+*   **Get all tasks:**
+    `curl http://localhost:8000/tasks`
+
+*   **Get a specific task:**
+    `curl http://localhost:8000/tasks/1`
+
+**License:**
+
+MIT License
+
+---FILE: app.py
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel
+from typing import List, Optional
+import sqlite3
+
+DATABASE_URL = "sqlite:///tasks.db"
+
+app = FastAPI()
+
+# Database setup
+def create_db():
+    conn = sqlite3.connect(DATABASE_URL)
+    cursor = conn.cursor()
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS tasks (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            title TEXT NOT NULL,
+            description TEXT,
+            completed BOOLEAN DEFAULT 0
+        )
+    """)
+    conn.commit()
+    conn.close()
+
+create_db()
+
+# Data model
+class Task(BaseModel):
+    id: Optional[int] = None
+    title: str
+    description: Optional[str] = None
+    completed: bool = False
+
+@app.get("/tasks", response_model=List[Task])
+async def read_tasks():
+    conn = sqlite3.connect(DATABASE_URL)
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM tasks")
+    tasks = cursor.fetchall()
+    conn.close()
+
+    task_list = []
+    for task in tasks:
+        task_list.append(Task(id=task[0], title=task[1], description=task[2], completed=task[3]))
+    return task_list
+
+@app.get("/tasks/{task_id}", response_model=Task)
+async def read_task(task_id: int):
+    conn = sqlite3.connect(DATABASE_URL)
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM tasks WHERE id = ?", (task_id,))
+    task = cursor.fetchone()
+    conn.close()
+
+    if task is None:
+        raise HTTPException(status_code=404, detail="Task not found")
+
+    return Task(id=task[0], title=task[1], description=task[2], completed=task[3])
+
+@app.post("/tasks", response_model=Task)
+async def create_task(task: Task):
+    conn = sqlite3.connect(DATABASE_URL)
+    cursor = conn.cursor()
+    cursor.execute("INSERT INTO tasks (title, description, completed) VALUES (?, ?, ?)",
+                   (task.title, task.description, task.completed))
+    conn.commit()
+    task_id = cursor.lastrowid
+    conn.close()
+    return Task(id=task_id, title=task.title, description=task.description, completed=task.completed)
+
+@app.put("/tasks/{task_id}", response_model=Task)
+async def update_task(task_id: int, task: Task):
+    conn = sqlite3.connect(DATABASE_URL)
+    cursor = conn.cursor()
+    cursor.execute("UPDATE tasks SET title = ?, description = ?, completed = ? WHERE id = ?",
+                   (task.title, task.description, task.completed, task_id))
+    conn.commit()
+    conn.close()
+
+    conn = sqlite3.connect(DATABASE_URL)
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM tasks WHERE id = ?", (task_id,))
+    updated_task = cursor.fetchone()
+    conn.close()
+
+    return Task(id=updated_task[0], title=updated_task[1], description=updated_task[2], completed=updated_task[3])
+
+@app.delete("/tasks/{task_id}")
+async def delete_task(task_id: int):
+    conn = sqlite3.connect(DATABASE_URL)
+    cursor = conn.cursor()
+    cursor.execute("DELETE FROM tasks WHERE id = ?", (task_id,))
+    conn.commit()
+    conn.close()
+    return {"message": "Task deleted"}
+
+---FILE: requirements.txt
+fastapi
+uvicorn
+pydantic
+sqlite
+---FILE: .gitignore
+__pycache__
+*.pyc
+*.pyo
+*.log
+.env
+venv/
+---FILE: .env.example
+DATABASE_URL=sqlite:///tasks.db
+---FILE: index.html
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Simple Task Tracker</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <h1>Simple Task Tracker</h1>
+
+    <div id="task-list">
+        <!-- Tasks will be displayed here -->
+    </div>
+
+    <div id="task-form">
+        <h2>Add New Task</h2>
+        <input type="text" id="title" placeholder="Task Title">
+        <input type="text" id="description" placeholder="Task Description">
+        <button onclick="addTask()">Add Task</button>
+    </div>
+
+    <script src="scripts.js"></script>
+</body>
+</html>
+---FILE: styles.css
+body {
+    font-family: sans-serif;
+    margin: 20px;
+}
+
+h1 {
+    text-align: center;
+}
+
+#task-list {
+    margin-top: 20px;
+    border: 1px solid #ccc;
+    padding: 10px;
+}
+
+#task-list li {
+    margin-bottom: 5px;
+    padding: 5px;
+    border-bottom: 1px solid #eee;
+}
+
+#task-list li.completed {
+    text-decoration: line-through;
+    color: #888;
+}
+
+#task-form {
+    margin-top: 20px;
+}
+
+#task-form input[type="text"] {
+    margin-right: 10px;
+}
+
+#task-form button {
+    background-color: #4CAF50;
+    color: white;
+    padding: 10px 15px;
+    border: none;
+    cursor: pointer;
+}
+---FILE: scripts.js
+function addTask() {
+    const title = document.getElementById("title").value;
+    const description = document.getElementById("description").value;
+
+    // Create a new task object
+    const task = {
+        title: title,
+        description: description
+    };
+
+    // Send the task to the backend API
+    fetch("/tasks", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json"
+        },
+        body: JSON.stringify(task)
+    })
+    .then(response => response.json())
+    .then(data => {
+        // Add the new task to the task list
+        const taskItem = document.createElement("li");
+        taskItem.textContent = data.title;
+        if (data.description) {
+            taskItem.textContent += " - " + data.description;
+        }
+        document.getElementById("task-list").appendChild(taskItem);
+
+        // Clear the form fields
+        document.getElementById("title").value = "";
+        document.getElementById("description").value = "";
+    })
+    .catch(error => {
+        console.error("Error adding task:", error);
+    });
+}
+---FILE: main.py
+# This file is intentionally empty.  The FastAPI app is defined in app.py.
+---END---
